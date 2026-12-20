@@ -4,7 +4,7 @@
 
 ### Network Topology
 
-The design, deployment and operation of enterprise IT infrastructure for a 30-employee business. The environment incorporates physical and virtual networking, centralised identity and access management, network segmentation, security hardening, hybrid cloud integration, infrastructure monitoring and disaster recovery.
+The design, deployment and operation of enterprise IT infrastructure for business with 30 employees. The environment incorporates physical and virtual networking, centralised identity and access management, network segmentation, security hardening, hybrid cloud integration, infrastructure monitoring and disaster recovery.
 
 The objective is to replicate a real-world business environment, following industry-standard engineering practices across the infrastructure lifecycle, from initial architecture and implementation through to ongoing administration, security and operational resilience.
 

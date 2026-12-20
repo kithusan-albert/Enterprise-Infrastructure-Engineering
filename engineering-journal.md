@@ -2,7 +2,7 @@
 
 ├── 01. [Business Requirements](#business-requirements)  
 ├── 02. [Infrastructure Discovery](#infrastructure-discovery)  
-└── 03. [Network Design](#network-design)
+└── 03. [Network Design Validation](#network-design)
 
 ## Business Requirements
 
@@ -19,6 +19,7 @@ Organisation:
 Access:
   Role-based departmental access
   Restricted access to confidential information
+  Corporate network access restricted to authorised devices\
 
 Services:
   Departmental file sharing
@@ -125,3 +126,156 @@ SourceAddress          : 192.168.50.27
 PingSucceeded          : True
 PingReplyDetails (RTT) : 2 ms
   ```
+
+##  Network Design 
+
+- **Action:** Review network requirements and apply IP addressing strategie to the network topology. 
+- **Rationale:** A hierarchical addressing approach aids routing efficiency and future organisational growth. Best practice is to apply addressing to reflect how the network forwards traffic.
+- **Principle:** Hierarchical addressing and route aggregation — “assigning addresses in a way that is sensitive to the tree topology saves state” (*TCP/IP Illustrated, Volume 1: The Protocols*, Section 2.4.2 — Aggregation, p. 49 -88).
+- **Outcome:** Record network requirements and network segmentation, then apply hierarchical IP addressing strategy approach.
+
+### 3.1 Network Requirements
+
+Network device requirements calculated for both sites based on business requirements, allowing for 50% growth in device capacity.
+```text
+                CHCH                  TIMARU
+NETWORK         Current    +50%       Current    +50%
+-----------------------------------------------------
+CLIENT          20         30         10         15
+SERVER           6          9          2          3
+CORP-WIFI       20         30         10         15
+PRINT            3          5          1          2
+MGMT             6          9          3          5
+```
+
+### 3.2 Network Segmentation
+
+Network segmentation is designed around device function, trust boundaries and access requirements.
+```text
+VLAN    NETWORK     PURPOSE
+-----------------------------------------------------
+10      CLIENT      Corporate workstations
+20      CORP-WIFI   Corporate wireless devices
+30      GUEST       Guest devices (BYOD)
+40      SERVER      Internal servers
+50      PRINT       Network printers
+99      MGMT        Infrastructure management
+```
+### 3.3 Network Access Control
+
+VLAN segmentation alone does not prevent unauthorised devices from accessing the corporate network through active Ethernet ports or wireless access points.
+
+IEEE 802.1X network access control is recommended for this enterprise infrastructure, using certificate-based machine authentication (EAP-TLS) to establish device identity before granting corporate network access.
+
+```text
+CONNECTION    DEVICE             ACCESS
+------------------------------------------------------
+Ethernet      Authenticated      CLIENT     VLAN 10
+Wireless      Authenticated      CORP-WIFI  VLAN 20
+Ethernet      Unauthenticated    GUEST      VLAN 30
+Wireless      Guest              GUEST      VLAN 30
+```
+Guest devices will be isolated from corporate resources.
+
+### 3.4 IP Addressing Strategy
+
+#### Design Requirements
+
+- Two geographical sites.
+- Six network segments per site.
+- Largest projected network accommodates 30 devices.
+- 50% growth accounted for in network device requirements.
+- Potential for additional sites and network segments.
+
+#### Address Allocation
+
+```text
+IP ADDRESS ALLOCATION
+
+Organisation      10.0.0.0/8
+Christchurch      10.1.0.0/16
+Timaru            10.2.0.0/16
+
+
+VLAN    NETWORK     CHRISTCHURCH      TIMARU
+----------------------------------------------------
+10      CLIENT      10.1.10.0/24      10.2.10.0/24
+20      CORP-WIFI   10.1.20.0/24      10.2.20.0/24
+30      GUEST       10.1.30.0/24      10.2.30.0/24
+40      SERVER      10.1.40.0/24      10.2.40.0/24
+50      PRINT       10.1.50.0/24      10.2.50.0/24
+99      MGMT        10.1.99.0/24      10.2.99.0/24
+```
+Although a /24 subnet exceeds current device requirements, the design prioritises operational simplicity, consistency and scalability over address utilisation.
+
+### 3.5 Routing and Traffic Flow
+
+Inter-VLAN routing will be handled by FW01 in Christchurch and FW02 in Timaru. The first usable IP address of each subnet
+is allocated to its default gateway.
+```text
+VLAN    NETWORK     CHRISTCHURCH      TIMARU
+-------------------------------------------------
+10      CLIENT      10.1.10.1         10.2.10.1
+20      CORP-WIFI   10.1.20.1         10.2.20.1
+30      GUEST       10.1.30.1         10.2.30.1
+40      SERVER      10.1.40.1         10.2.40.1
+50      PRINT       10.1.50.1         10.2.50.1
+99      MGMT        10.1.99.1         10.2.99.1
+```
+
+### 3.6 IP Address Assignment
+```text
+CHRISTCHURCH - SERVERS - VLAN 40 - 10.1.40.0/24 
+
+DEVICE       ROLE                       STATIC IP ADDRESS
+--------------------------------------------------
+FW01         Default gateway            10.1.40.1
+DC01         AD DS / DNS / DHCP         10.1.40.10
+WEC01        Windows Event Collector    10.1.40.20
+SYNC01       Entra ID sync server       10.1.40.30
+FILE01       File server                10.1.40.40
+```
+```text
+TIMARU - SERVER - VLAN 40 - 10.2.40.0/24
+
+DEVICE       ROLE                       IP ADDRESS
+--------------------------------------------------
+FW02         Default gateway            10.2.40.1
+DC02         AD DS / DNS / DHCP         10.2.40.10
+```
+
+```text
+CHRISTCHURCH - MGMT - VLAN 99 - 10.1.99.0/24
+
+DEVICE       ROLE                       IP ADDRESS
+--------------------------------------------------
+FW01         Default gateway            10.1.99.1
+HOST01       Proxmox VE                 10.1.99.10
+HOST02       Proxmox VE                 10.1.99.20
+BACKUP01     Backup server              10.1.99.30
+TOOLS01      Administration tools       10.1.99.240
+SW01         Ubiquiti switch            10.1.99.200
+AP01         Ubiquiti access point      10.1.99.220
+```
+
+```text
+TRANSIT - 192.168.50.0/24
+DHCP reservations will be configured on the ASUS router using the WAN MAC addresses of both virtual firewalls.
+
+```text
+DEVICE    INTERFACE    IP ADDRESS       ASSIGNMENT
+-------------------------------------------------------
+ASUS      LAN          192.168.50.1     Static
+FW01      WAN          TBD              DHCP reservation
+FW02      WAN          TBD              DHCP reservation
+```
+
+### 3.7 DHCP Scope Allocation
+```text
+VLAN    NETWORK       ASSIGNMENT          LEASE
+--------------------------------------------------
+10      CLIENT        Dynamic DHCP       8 days
+20      CORP-WIFI     Dynamic DHCP       8 days
+30      GUEST         Dynamic DHCP       24 hours
+50      PRINT         DHCP reservation   Unlimited
+```
